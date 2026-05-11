@@ -1,0 +1,23 @@
+[project]
+name = "indexagent"
+version = "0.1.0"
+description = "财经新闻索引与语义检索引擎 — 从 collectagent 接收数据，构建 SQLite + FAISS 索引"
+requires-python = ">=3.10"
+dependencies = [
+    "aiosqlite>=0.20",
+    "pydantic>=2.0",
+    "numpy>=1.24",
+    "faiss-cpu>=1.7",
+    "sentence-transformers>=3.0",
+    "loguru>=0.7",
+    "click>=8.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+gpu = [
+    "faiss-gpu>=1.7",
+]
+
+[project.scripts]
+indexagent = "main:cli"

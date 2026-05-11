@@ -1,0 +1,303 @@
+# TradingAgents 感知层配置
+
+# 数据输出目录（JSONL 文件供 indexagent 消费）
+output:
+  jsonl_dir: "~/github_tradingpro/trading/data/raw"
+  jsonl_interval: 5            # JSONL 文件写入间隔（分钟），采集数据先缓存在内存，定时批量写出
+
+# 调度时段
+scheduler:
+  pre_market:
+    start: "07:00"
+    end: "09:15"
+  in_market:
+    start: "09:15"
+    end: "15:00"
+  post_market:
+    start: "15:00"
+    end: "18:00"
+
+# ==================== 采集器全局配置 ====================
+
+collector:
+  max_concurrent: 5                    # 并发采集源的最大数量
+  history_threshold_hours: 48          # 触发历史采集的时间阈值(小时)
+
+# ==================== HTTP 客户端配置 ====================
+
+http:
+  timeout:
+    connect: 10.0                      # 连接超时(秒)
+    read: 30.0                         # 读取超时(秒)
+  retry:
+    attempts: 3                        # 重试次数
+    backoff:
+      multiplier: 0.5                  # 指数退避乘数
+      min: 0.5                         # 最小等待时间(秒)
+      max: 5                           # 最大等待时间(秒)
+  user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+  connection_pool:
+    max_connections: 20                # 最大连接数
+    max_keepalive: 10                  # 最大保持连接数
+
+# ==================== 存储配置 ====================
+
+storage:
+  memory_limit: 200000                 # 内存模式存储条数上限（增加到20万，避免采集数据被清理）
+
+# ==================== 去重引擎配置 ====================
+
+dedup:
+  quick_dedup_max_cache: 10000         # QuickDeduplicator 内存缓存上限
+  title_similarity_threshold: 0.85     # 标题相似度阈值
+  simhash_max_distance: 10             # SimHash 最大距离
+
+# ==================== 哈希配置 ====================
+
+hashing:
+  content_max_length: 500              # 内容哈希计算时截取长度
+  id_hash_length: 12                   # ID生成时使用的哈希长度
+
+# ==================== 时间戳转换配置 ====================
+
+timestamp:
+  ms_threshold: 10000000000            # 毫秒/秒判断阈值
+
+# ==================== 采集源分组与频率 ====================
+#
+# 参数说明:
+#   sources:       该分组包含哪些采集源
+#   interval:      采集频率（分钟）
+#   since_hours:   回溯时间窗口（小时），只保留最近N小时的新闻
+#                  - 太小: 系统重启后可能漏掉旧消息
+#                  - 太大: 每次重复处理大量旧数据，浪费计算
+#                  - 建议: interval × 3 ~ 5 倍
+#   limit:         单次每个源最多抓取条数
+#
+# 各源 API 实际返回量（参考）:
+#   cls        ~20条/次   时间跨度 ~30分钟
+#   wallstreetcn ~60条/次  时间跨度 ~2小时
+#   jin10      ~50条/次   时间跨度 ~30分钟
+#   eastmoney  ~50条/次   时间跨度 ~2小时
+#   sina       ~1-50条    非交易时段极少
+#   thx        ~100条/次  时间跨度 ~2小时
+#   xueqiu     ~30条/次   快讯+热股
+#   gov        ~20条/次   时间跨度 ~2个月（固定返回最近20条）
+#   miit       ~17条/次   时间跨度 ~2个月（固定返回最近17条）
+#   thepaper   ~32条/次   时间跨度 ~24小时
+#
+# 详见 docs/12_config_tuning.md
+
+groups:
+  # 财经快讯组 — 高频采集，覆盖主要财经媒体
+  # limit 必须远大于 API 实际返回量，确保不截断任何数据
+  finance_flash:
+    sources: ["cls", "wallstreetcn", "jin10", "eastmoney", "sina", "thx"]
+    interval: 3          # 3分钟，市场快讯需要快速响应
+    since_hours: 1       # 回溯1小时，足够覆盖3次采集失败的情况
+    limit: 5000          # 冗余上限，实际由 since 时间窗口控制数据量
+
+  # 社区讨论组 — 中频采集
+  finance_discuss:
+    sources: ["xueqiu"]
+    interval: 10         # 10分钟，社区讨论更新较慢
+    since_hours: 2       # 回溯2小时
+    limit: 1000          # 冗余上限
+
+  # 政策组 — 低频采集，政策发布频率低但优先级最高(P1/P2)
+  policy:
+    sources: ["gov", "miit"]
+    interval: 30         # 30分钟，政府公告更新频率低
+    since_hours: 48      # 回溯48小时（覆盖周末+节假日）
+    limit: 500           # 冗余上限
+
+  # 综合新闻组 — 低频采集
+  tech_general:
+    sources: ["thepaper"]
+    interval: 30         # 30分钟（从60缩短，防止API返回上限导致漏消息）
+    since_hours: 2       # 回溯2小时（从24缩短，配合30分钟频率）
+    limit: 500           # 冗余上限
+
+  # 新闻联播组 — 每日低频采集，使用 AKShare 稳定源
+  cctv_daily:
+    sources: ["akshare_cctv"]
+    interval: 60         # 60分钟检查一次（新闻联播每日更新1次）
+    since_hours: 24      # 回溯24小时（覆盖昨日数据，避免漏采）
+    limit: 200           # 冗余上限
+
+# ==================== 各采集源配置 ====================
+
+sources:
+  # 通用默认值
+  defaults:
+    request_delay: 0.0                   # 请求间隔(秒)
+    max_pages: 50                        # 默认最大翻页数
+    page_size: 100                        # 默认每页条数
+    max_retries: 3                       # 默认重试次数
+    detail_timeout: 10                   # 详情页超时(秒)
+    page_delay: 0.1                      # 分页间隔(秒)
+
+  # 财联社
+  cls:
+    api_url: "https://www.cls.cn/nodeapi/updateTelegraphList"
+    max_pages: 200                       # 默认翻页下限（公式中作为 min floor，实际由 since 时间自然停止）
+    max_pages_limit: 1000                # 动态翻页上限（覆盖长时间停机恢复）
+    hours_per_page: 0.5                  # 每页覆盖时间(小时)
+    api_params:
+      app: "CailianpressWeb"
+      os: "web"
+      sv: "8.4.6"
+
+  # 东方财富
+  eastmoney:
+    fast_news_url: "https://newsapi.eastmoney.com/kuaixun/v1/getlist_102_ajaxResult_50_{page}_.html"
+    caifuhao_url: "https://caifuhao.eastmoney.com/hot"
+    max_pages: 200
+    page_size: 100
+
+  # 雪球
+  xueqiu:
+    hot_stock_url: "https://stock.xueqiu.com/v5/stock/hot_stock/list.json"
+    live_news_url: "https://xueqiu.com/statuses/livenews/list.json"
+    max_pages: 200
+    page_size: 20
+    hot_stock_params:
+      _type: "10"
+      type: "10"
+
+  # 华尔街见闻
+  wallstreetcn:
+    lives_url: "https://api-one.wallstcn.com/apiv1/live/lives"
+    articles_url: "https://api-one.wallstcn.com/apiv1/content/articles"
+    lives_max_pages: 200
+    lives_max_pages_limit: 1000
+    lives_hours_per_page: 1
+    lives_page_size: 100
+    articles_max_pages: 50
+    articles_page_size: 30
+
+  # 金十数据
+  jin10:
+    api_url: "https://www.jin10.com/flash_newest.js"
+
+  # 澎湃新闻
+  thepaper:
+    sidebar_url: "https://cache.thepaper.cn/contentapi/wwwIndex/rightSidebar"
+    detail_url: "https://www.thepaper.cn/newsDetail_forward_{id}"
+    limits:
+      headline: 50                       # 头条数量限制
+      latest: 50                         # 财经数量限制
+      hot: 50                            # 热门数量限制
+    parse_limit: 200                      # 解析新闻列表条数限制
+
+  # 国务院
+  gov:
+    api_url: "https://sousuo.www.gov.cn/search-gov/data"
+    max_pages: 5
+    page_size: 30
+
+  # 工信部
+  miit:
+    base_url: "https://www.miit.gov.cn"
+    api_url: "https://www.miit.gov.cn/search-front-server/api/search/info"
+    max_pages: 3
+    page_size_threshold: 10              # 判断是否有下一页的阈值
+    categories:                          # 分类配置
+      policy:
+        name: "政策文件"
+        params:
+          websiteid: 110000000000000
+          scope: "b"
+          page: 1
+          q: ""
+          sortType: "1"
+      notice:
+        name: "政策解读"
+        params:
+          websiteid: 110000000000000
+          scope: "c"
+          page: 1
+          q: ""
+          sortType: "1"
+      standard:
+        name: "意见征集"
+        params:
+          websiteid: 110000000000000
+          scope: "f"
+          page: 1
+          q: ""
+          sortType: "1"
+
+  # 新浪财经
+  sina:
+    api_url: "https://feed.mix.sina.com.cn/api/roll/get"
+    request_delay: 0.3
+    max_pages: 200
+    concurrent_pages: 5                  # 并发页数限制
+    api_params:
+      pageid: 384
+      lid: 2519
+      num: 50
+    page_size: 50
+
+  # 同花顺
+  thx:
+    api_url: "https://news.10jqka.com.cn/tapp/news/push/stock/"
+    request_delay: 0.5
+    max_pages: 200
+    page_size: 400
+
+  # 巨潮资讯
+  cninfo:
+    api_url: "http://www.cninfo.com.cn/new/hisAnnouncement/query"
+    detail_url: "http://www.cninfo.com.cn/new/disclosure/detail"
+    chunk_days: 3                        # 历史采集分块天数
+    concurrent_chunks: 3                 # 并行块数
+    page_size: 100
+    max_retries: 3
+    retry_backoff_multiplier: 5          # 重试退避乘数
+
+  # 东方财富公告
+  eastmoney_notice:
+    api_url: "https://np-anotice-stock.eastmoney.com/api/security/ann"
+    detail_url: "https://data.eastmoney.com/notices/detail"
+    concurrent_days: 3                   # 并行天数
+    page_size: 100
+    max_retries: 3
+
+  # 新闻联播
+  cctv:
+    day_url: "https://tv.cctv.com/lm/xwlb/day/{date}.shtml"
+    request_delay: 1.0
+    realtime_days: 2                     # 实时模式采集天数
+    max_retries: 3
+    timeout: 15
+    retry_backoff_multiplier: 3          # 重试退避乘数
+
+  # 新闻联播(AKShare)
+  akshare_cctv:
+    per_day_limit: 50                    # 单日采集上限
+    day_delay: 1.0                       # 日期间隔(秒)
+
+  # 百度财经
+  baidu_finance:
+    per_day_limit: 1000                  # 单日采集上限
+    day_delay: 1.5                       # 日期间隔(秒)
+
+  # AKShare 基类配置
+  akshare:
+    day_delay: 1.0                       # 日期间隔(秒)
+    per_day_limit: 10000                 # 单日采集上限
+
+# ==================== 跨源事件追踪 ====================
+#
+# 监控多平台对同一事件的报道频率，当同一事件被多个不同源报道时，
+# 输出结构化报告到 data/import/ 目录，供下游分析使用。
+# 这是独立的旁路功能，不影响现有采集管道。
+
+cross_source_tracker:
+  enabled: true                             # 总开关
+  min_sources: 3                            # 至少几个不同源报道才输出报告
+  window_minutes: 30                        # 事件簇的最大时间窗口（分钟）
+  similarity_threshold: 0.7                 # 标题相似度阈值（比去重引擎宽松，允许各平台措辞差异）
+  output_dir: "~/github_tradingpro/trading/data/import"

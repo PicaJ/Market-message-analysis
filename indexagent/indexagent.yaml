@@ -1,0 +1,26 @@
+# 共享数据目录 — 三个工程的统一数据存放点
+# 环境变量 TRADING_DATA_DIR 可覆盖此路径
+data_dir: ~/github_tradingpro/trading/data
+
+# SQLite
+db_path: ""            # 留空则自动使用 data_dir/news.db
+journal_mode: WAL
+
+# FAISS 向量索引
+index_dir: ""          # 留空则自动使用 data_dir/vectors
+vector_dim: 512        # bge-small-zh-v1.1 的维度
+batch_size: 64
+
+# Embedding 模型
+embedding_model: BAAI/bge-small-zh-v1.5
+embedding_device: cpu   # cpu / cuda
+hf_endpoint: https://hf-mirror.com  # 国内 HuggingFace 镜像，留空则用官方源
+
+# 查询参数
+default_top_k: 20
+hybrid_alpha: 0.7       # 向量权重 (0=纯关键词, 1=纯向量)
+
+# Watch 模式（自动监控 collectagent 输出目录）
+watch_dir: ~/github_tradingpro/trading/data/raw
+watch_interval: 30
+# processing_dir: ~/github_tradingpro/trading/data/raw/processing  # 自动派生，无需手动配置

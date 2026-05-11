@@ -1,0 +1,6 @@
+logs/*
+reports/*
+data/*
+db/*
+tests/integrity_output/*
+tests/archive_match_output/*

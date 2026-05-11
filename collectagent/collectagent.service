@@ -1,0 +1,18 @@
+[Unit]
+Description=collectagent - 大A全市场新闻采集
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lfx
+Group=lfx
+WorkingDirectory=/home/lfx/github_tradingpro/trading/collectagent
+ExecStart=/home/lfx/github_tradingpro/venv/bin/python main.py --daemon
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
